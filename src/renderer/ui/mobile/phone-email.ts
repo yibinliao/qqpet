@@ -10,7 +10,7 @@ import { give } from '../../pet/items'
 import { speak } from '../../pet/pet'
 import { readMails, writeMails, type Live } from '../../pet/mail'
 import { photoUrl } from '../../pet/album'
-import { onStoreEvent, runtimeProjectionMode } from '../../pet/store'
+import { info, onStoreEvent, runtimeProjectionMode } from '../../pet/store'
 import { uiCommands } from '../../pet/command-map'
 import { commandResultGoods, commandSucceeded, dispatchRuntimeCommand } from '../../pet/runtime-command'
 import { formatDate } from '../date'
@@ -121,13 +121,13 @@ export function openPhoneEmail(): void {
       div(
         'qp-email-main',
         div('qp-email-sender', row.sender),
-        div('qp-email-subject', row.subject || row.preview),
-        div('qp-email-time', `${formatDate(row.time, 'YYYY-MM-DD HH:mm')} · ${row.preview}`),
+        div('qp-email-subject', (row.subject || row.preview).replace(/\[host]/g, info.host)),
+        div('qp-email-time', `${formatDate(row.time, 'YYYY-MM-DD HH:mm')} · ${row.preview.replace(/\[host]/g, info.host)}`),
       ),
       div('qp-email-go', '›'),
     )
     el.setAttribute('role', 'button')
-    el.setAttribute('aria-label', `${row.sender}，${row.subject || row.preview}，${row.claimed ? '已领取' : '未领取'}`)
+    el.setAttribute('aria-label', `${row.sender}，${(row.subject || row.preview).replace(/\[host]/g, info.host)}，${row.claimed ? '已领取' : '未领取'}`)
     el.tabIndex = 0
     activate(el, () => {
       selected = row.key
@@ -162,7 +162,7 @@ export function openPhoneEmail(): void {
       div('qp-email-head', back),
       div('qp-email-detail-subject', row.subject || '（无主题）'),
       div('qp-email-detail-meta', `${row.sender} · ${formatDate(row.time, 'YYYY-MM-DD HH:mm')}${row.claimed ? ' · 已领取' : ' · 未领取'}`),
-      div('qp-email-detail-body', row.body || (row.photo ? '这是一张旅行明信片，照片就在下面。' : '这封邮件没有附言。')),
+      div('qp-email-detail-body', (row.body || (row.photo ? '这是一张旅行明信片，照片就在下面。' : '这封邮件没有附言。')).replace(/\[host]/g, info.host)),
       ...(photo ? [photo] : []),
       ...(goods ? [goods] : []),
       div('qp-email-detail-actions', claim),
