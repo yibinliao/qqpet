@@ -1,7 +1,7 @@
 import { give } from '../pet/items'
 import { speak } from '../pet/pet'
 import { readMails, writeMails, type Live } from '../pet/mail'
-import { onStoreEvent, runtimeProjectionMode } from '../pet/store'
+import { info, onStoreEvent, runtimeProjectionMode } from '../pet/store'
 import { uiCommands } from '../pet/command-map'
 import { commandResultGoods, commandSucceeded, dispatchRuntimeCommand } from '../pet/runtime-command'
 import { photoUrl } from '../pet/album'
@@ -87,7 +87,7 @@ export function openEmail(): void {
             'rightMain f1 fC w0',
             div('e_title', m.l),
             div('e_time', formatDate(m.d, 'YYYY-MM-DD HH:mm')),
-            ...(m.m ? [Object.assign(div('e_body', m.m), { title: m.m })] : []),
+            ...(m.m ? [Object.assign(div('e_body', m.m.replace(/\[host]/g, info.host)), { title: m.m.replace(/\[host]/g, info.host) })] : []),
             div(
               'e_icons f1 mt2',
               m.p
