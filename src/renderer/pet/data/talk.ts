@@ -469,10 +469,6 @@ export const TALK: Record<string, Line[] | Record<string, Line[]>> = {
       submitText: '呃',
     },
     {
-      tolk: '每逢过节都尤其开心，吃的东西特别多呢。',
-      submitText: '对哦',
-    },
-    {
       tolk: '心情开朗点，作事也会更顺利的！',
       submitText: '对的',
     },
@@ -549,10 +545,6 @@ export const TALK: Record<string, Line[] | Record<string, Line[]>> = {
       submitText: '哈哈',
     },
     {
-      tolk: '为什么每天起来都要刷牙才可以吃东西呢……',
-      submitText: '当然啦',
-    },
-    {
       tolk: '[host]你看我美吗？别人长得是不是像自然灾害一样？',
       submitText: '哈哈',
     },
@@ -575,14 +567,6 @@ export const TALK: Record<string, Line[] | Record<string, Line[]>> = {
     {
       tolk: '我喝水只喝纯净水，喝奶只喝纯牛奶，所以我很单纯！',
       submitText: '哈哈',
-    },
-    {
-      tolk: '[host]，无论你走到哪里，我都会跟着你。',
-      submitText: '好呢',
-    },
-    {
-      tolk: '活一天就要努力一天，[host]，你说是吗？',
-      submitText: '嗯呢',
     },
     {
       tolk: '我的工作就是日日想、夜夜想，想[host]的365天。',

@@ -2,6 +2,7 @@ import { createPetInput, type PetPointerInput } from './pet/input'
 import { clipAsk, IDLE, note } from './pet/ai'
 import { resumeTask } from './pet/jobs'
 import { machine, speak, startPet, startProjectionPet } from './pet/pet'
+import { shouldRemarkClipboard, takeWelcomeBack } from './pet/speech-throttle'
 import { applyEdge, info, onInfoChange, onStoreSyncStatus, petSize, petStaged, save, setInfo, stage, update } from './pet/store'
 import { RuntimeReadinessBanner } from './pet/readiness'
 import type { DesktopCursor } from '../shared/ipc'
@@ -652,7 +653,9 @@ window.qqpet.onTrayClick((c) => {
 
 const CLIP_MAX = 60
 window.qqpet.onClipboard((text) => {
-  if (!save.havePet) return
+  // 免打扰期间不点评，也不消耗剪贴板冷却/去重窗口
+  if (!save.havePet || save.settings.quiet) return
+  if (!shouldRemarkClipboard(text, Date.now())) return
   note('主人刚复制了一段文字')
   speak({ s: text.length > CLIP_MAX ? `${text.slice(0, CLIP_MAX)}…` : text, b: '当前复制的文字', now: true, ai: clipAsk(text) }, 'speak')
 })
@@ -665,14 +668,25 @@ if (projectionMode === false) initWebhook()
 initMemory()
 if (projectionMode === false) initVoice()
 
+/** When the host left, so a presence change can be turned into an away duration. */
+let awaySince = 0
 window.qqpet.onPresence((gone) => {
   if (!save.havePet) return
+  const now = Date.now()
   if (gone) {
+    // 原生层可能重复上报离开：只记第一次，否则真正离开的时长会被重置
+    if (awaySince === 0) awaySince = now
     note('主人离开了一会儿')
     return
   }
+  const awayMs = awaySince === 0 ? 0 : now - awaySince
+  awaySince = 0
+  // 免打扰期间不问候，也不消耗欢迎回来的每日次数与冷却
+  if (save.settings.quiet) return
+  const line = takeWelcomeBack(awayMs, now)
+  if (!line) return
   note('主人回来了')
-  speak({ s: '[host]，你回来啦~', now: true, ai: IDLE }, 'appear')
+  speak({ s: line, now: true, ai: IDLE }, 'appear')
 })
 
 const DWELL = 10 * 60 * 1000

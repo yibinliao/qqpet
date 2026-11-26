@@ -85,19 +85,19 @@ scale = max(1, min(displayMetrics.widthPixels, heightPixels) / density / 480)
 | --- | --- | --- |
 | 轻点 | 未拖动、未长按、未取消，且按下到抬起 < 300 ms（`TAP_MAX_MS`，`input.ts:38`）；抬起在 `input.ts:57-62` 触发 `tap` | 手机打开底部动作菜单；桌面回调直接 return，行为不变；菜单打开期间宠物是舞台视觉层，轻点落在舞台容器上只会重新显示可点部位（真正逗宠是点 `.point` 部位） |
 | 拖动 | 位移超过 8 px（`input.ts:99`） | 搬动宠物，松手不开菜单 |
-| 长按 | 500 ms（`HOLD_MS`，`main.ts:81`） | 打开同一份菜单，兼容旧习惯 |
+| 长按 | 500 ms（`HOLD_MS`，`main.ts:84`） | 打开同一份菜单，兼容旧习惯 |
 | 面部热点 | 原有 `.point` 点击（`src/renderer/ui/face.ts`） | 保留，轻点宠物不再弹浮动图标工具栏 |
 
-手机上的组合回调在 `main.ts:398-465`：
+手机上的组合回调在 `main.ts:406-473`：
 
-- `begin` 在手机不再调用 `showControl()`（`main.ts:409`），浮动图标条是桌面专属入口；`petStaged()` 为 true 时整组回调直接退出（`main.ts:405-455`）。
-- `tap` 只对手机生效，并延迟一个 task 再打开菜单（`main.ts:425-431`）；Android 在 `pointerup` 之后还会命中一次 `click`，同步弹面板会让该 click 落在刚出现的面板行上，延迟后 click 先落在宠物上。
-- `hold` 仍然直接打开菜单（`main.ts:416-420`）；拖动/长按都不会重复触发轻点。
+- `begin` 在手机不再调用 `showControl()`（`main.ts:411-417`），浮动图标条是桌面专属入口；`petStaged()` 为 true 时整组回调直接退出（`main.ts:406-473`）。
+- `tap` 只对手机生效，并延迟一个 task 再打开菜单（`main.ts:433-439`）；Android 在 `pointerup` 之后还会命中一次 `click`，同步弹面板会让该 click 落在刚出现的面板行上，延迟后 click 先落在宠物上。
+- `hold` 仍然直接打开菜单（`main.ts:424-428`）；拖动/长按都不会重复触发轻点。
 - 菜单打开后轻点落在 `.qp-menu-pet-stage` 上只会重新显示可点部位；逗宠是点 `.point` 部位（§4.0），两者都不会重新打开或替换菜单。
 
 ### 3.2 位置与安全区
 
-`clampOnScreen()` 在手机模式把宠物纵坐标限制在 `[--safe-top, 视口高 - --safe-bottom - 宠物体积]`（`main.ts:88-104`），旋转、贴边和拖动释放路径同样调用该钳制（`main.ts:115,129,144`）。横向仍保持 `0..视口宽-体积`，没有按左右安全区钳制（见 §7）。
+`clampOnScreen()` 在手机模式把宠物纵坐标限制在 `[--safe-top, 视口高 - --safe-bottom - 宠物体积]`（`main.ts:91-99`），旋转、贴边和拖动释放路径同样调用该钳制（`main.ts:105,141,158,173`）。横向仍保持 `0..视口宽-体积`，没有按左右安全区钳制（见 §7）。
 
 ### 3.3 Android 触控区只覆盖可见像素
 
@@ -155,14 +155,14 @@ sheet 平铺背景被看到；位置移动不隐藏，300ms 看门狗防 alpha �
 | --- | --- |
 | `pet-stage-model.ts` | 纯几何：`petStageBox(slot, view, maxSize?)` 由 slot 矩形与 sheet body 可视区算出宠物盒（水平居中、底距 slot 底 8 dp、`size = min(0.82 × slot 宽, 300)`）、`clipTop/clipBottom`，完全滚出返回 `null` |
 | `pet-stage.ts` | DOM 控制器：`scroll`(passive)/`resize`/`orientationchange` + sheet 卡片 `animationend` 后按帧重算，通知订阅者；关闭时还原 `#pet` 的 `left/top/width/height/clipPath/display` |
-| `main.ts:112-152` | `layout()` 在 `petStaged()` 时只写舞台盒（不写 `info.lastX/lastY`），`clip-path` 裁到 body 可视区；整只滚出时 `display:none` |
+| `main.ts:126-148` | `layout()` 在 `petStaged()` 时只写舞台盒（不写 `info.lastX/lastY`），`clip-path` 裁到 body 可视区；整只滚出时 `display:none` |
 
 不变量：
 
 - 舞台期间 `#pet` 是菜单的**视觉层**：`z-index: 695`（高于 sheet 690、低于 `.box/.modal` 700）、`pointer-events: none`（含 Ruffle 会内联 `pointer-events:auto` 的播放器后代，`menu-phone.css:77-130`）；唯一例外是 `.point` 部位：舞台上**不可见**（`background/animation/box-shadow` 全部关掉，无圆圈、无脉冲），16 dp 盒 + `::after` 外扩 10 dp 形成约 36 dp 透明命中区（Egg 点位纵向间距 30–57 dp，再大会相邻误触）。
-- `petHitBoxes()`/`visiblePetBoxes()` 返回 `[]`（`main.ts:244,260`）：舞台像素不上报为原生触控区，触点交给 sheet 全页矩形；`window.API.GetWindowRect` 返回舞台盒（`main.ts:221-226`）。
+- `petHitBoxes()`/`visiblePetBoxes()` 返回 `[]`（`main.ts:243,258`）：舞台像素不上报为原生触控区，触点交给 sheet 全页矩形；`window.API.GetWindowRect` 返回舞台盒（`main.ts:221-224`）。
 - 位置/尺寸/姿态不进存档：关闭菜单后 `#pet` 回到打开前的内联盒，`info.lastX/lastY` 不变（实测 224.311/451 关闭后逐项一致）。
-- 舞台期间 `petStaged()` 为 true（`store.ts:284-290`）：`applyEdge()` 返回 `null`（贴边宠物不会在动画兜底时变成躲藏剪影）、`idle()` 与走路不跑（`pet.ts:183-190,254-260`）、`createPetInput` 的 begin/hold/tap/lift/move/end 全部退出（`main.ts:405-455`）。
+- 舞台期间 `petStaged()` 为 true（`store.ts:284-290`）：`applyEdge()` 返回 `null`（贴边宠物不会在动画兜底时变成躲藏剪影）、`idle()` 与走路不跑（`pet.ts:184-191,256-263`）、`createPetInput` 的 begin/hold/tap/lift/move/end 全部退出（`main.ts:406-473`）。
 - 互动保持桌面原版热点逻辑，不做「点哪都能逗」：`showFacePoints()` 在 `faceClick`（0 关 / 1 开不可见 / 2 开且显示标记，默认 2；**舞台里无论 1 还是 2 都不显示标记**）为真且 `machine.pose.a === 'normal'` 时按 `FACE[sex][stage]`（Adult 再按心情带）铺 `.point`；每个点位的 click 走原有 `poke(key, dir, s, e)` → `pet/Action/<sex>/<stage>[/<band>]/interact/<key><n>.swf`（动画 + 心情/成就；投影模式 `dispatchRuntimeCommand(uiCommands.pokeFace)`），没有任何宿主判断。poke 播完 `.face` 层被清空后，菜单开着时 400 ms watcher 会在宠物回到站姿时把点位补回来（`face.ts` 的 `lastPoke` 300 ms 守卫 + interact SWF 存在时不补，避免动画期间闪现）。
 - 生命周期：✕ / 遮罩 / 下滑 / 返回键都汇到 `openSheet()` 的 `close()`，`onClose` 里释放舞台（`phone-menu.ts:317-328`），不会留下 `display:none` 的宠物。`close()` 一开始就摘掉 `body.qp-sheet-open`，舞台宠物的 `opacity` 因此按同一段 0.18 s 曲线跟着 sheet 淡出（`menu-phone.css:77-86`），不会出现「面板快透明、放大的宠物仍不透明」的 180 ms 观感；实测 92 ms 时两者不透明度同为 0.887。
 
@@ -172,16 +172,16 @@ sheet 平铺背景被看到；位置移动不隐藏，300ms 看门狗防 alpha �
 | --- | --- | --- |
 | 手机仍出现 110 px 弹出菜单（子菜单向侧面展开） | `phoneUI()` 未命中（旧壳仍 480、非触摸、平板） | `sizing.ts:20-29`；用 `probe.mjs eval` 读 `visualViewport.scale` 与 `clientWidth` |
 | 点菜单项没有反应 | 条目没有 `run` 或已被 `fired` 拦截 | `phone-menu.ts:267-274`；检查 `menuItems()` 树 |
-| 菜单行落点错位 | 轻点回调没有延迟，面板吃到随后的 click | `main.ts:433-441` |
+| 菜单行落点错位 | 轻点回调没有延迟，面板吃到随后的 click | `main.ts:433-439` |
 | 某功能在手机上找不到 | 只加了桌面菜单项，没加到 `phoneEntries()`/`SHORTCUTS` | §4.1；`phone-menu.ts:210-231,68-84` |
 | 舞台里的宠物是一条贴边剪影 | 贴边位置让 `applyEdge()` 在动作结束时路由 `Hide_left/right` | `store.ts:299-305` 的舞台守卫；不要在舞台期间改 `info.lastX` |
 | 舞台里又出现脉冲圆点 | `.faceHint .point` 的标记/动画没被舞台规则压掉 | `menu-phone.css` 的 `#pet.qp-pet-stage .point` 必须含 `background: none !important` 与 `animation: none` |
-| 舞台滚出后宠物压在标题栏上 | 只挪 `#pet` 没按 body 可视区裁剪 | `pet-stage-model.ts` 的 `clipTop/clipBottom`、`main.ts:112-119` 的 `clipPath` |
+| 舞台滚出后宠物压在标题栏上 | 只挪 `#pet` 没按 body 可视区裁剪 | `pet-stage-model.ts` 的 `clipTop/clipBottom`、`main.ts:113-119` 的 `clipPath` |
 | 点舞台没反应 / 点位点不到 | ① `settings.faceClick = 0` 关闭了点位；② 宠物不在站姿（`pose !== normal`）；③ `.point` 被 `#pet.qp-pet-stage *` 的 `pointer-events:none` 压住 | `face.ts` 的 `showFacePoints` 门控；`menu-phone.css:110-120` 的 `.point` 规则必须比 `#pet.qp-pet-stage *` 更具体 |
 
 ### 4.1 入口对等（删入口必须同时补入口）
 
-v0.10.0 把手机入口从浮动图标工具栏换成底部菜单后，`main.ts:320` 在手机不再调用 `showControl()`，工具栏 `MENU`（`control.ts:231-282`）里的条目不会自动迁移；runtime 桌面菜单本身也只有商城/喂养/状态/活动/设置/档案。手机补丁全部集中在 `phone-menu.ts`，按组补齐：
+v0.10.0 把手机入口从浮动图标工具栏换成底部菜单后，`main.ts:417` 在手机不再调用 `showControl()`，工具栏 `MENU`（`control.ts:231-282`）里的条目不会自动迁移；runtime 桌面菜单本身也只有商城/喂养/状态/活动/设置/档案。手机补丁全部集中在 `phone-menu.ts`，按组补齐：
 
 | 组 | 入口 | 实现 |
 | --- | --- | --- |
@@ -192,7 +192,7 @@ v0.10.0 把手机入口从浮动图标工具栏换成底部菜单后，`main.ts:
 
 打工/学习不复制业务逻辑：`openWorkPanel()` 与 `openStudyPanel()` 在 `control.ts:218-228` 判断手机后走 `openPhonePanel()`，复用工具栏的 `WORK_PANEL`/`STUDY_PANEL` 数据和 `openGoods` 同款 sheet；桌面分支仍 `showControl()` + `openPanel()`。
 
-**约束：删入口必须同时补入口。** 任何让手机失去工具栏或菜单项的改动——`main.ts:320` 的 `!phoneMode()`、runtime 菜单过滤、菜单重构——都必须在同一次改动里给 `phoneEntries()` 或 `SHORTCUTS` 补等价入口，并在 `scripts/tests/phone-menu.test.mjs` 断言标签和所属组（该测试已逐项覆盖工具/互动/玩具）。`runtimeMenuItems()` 是桌面运行时树，保持原样，手机补丁只加在 `phone-menu.ts`；桌面 runtime 没有的“和我聊天”同样只在手机层补（`phone-menu.ts:222-224`）。反例：v0.10.0 把 110 px 弹出菜单换成底部面板时只删了入口没补入口，工具栏那批功能在手机上集体失联。
+**约束：删入口必须同时补入口。** 任何让手机失去工具栏或菜单项的改动——`main.ts:417` 的 `!phoneMode()`、runtime 菜单过滤、菜单重构——都必须在同一次改动里给 `phoneEntries()` 或 `SHORTCUTS` 补等价入口，并在 `scripts/tests/phone-menu.test.mjs` 断言标签和所属组（该测试已逐项覆盖工具/互动/玩具）。`runtimeMenuItems()` 是桌面运行时树，保持原样，手机补丁只加在 `phone-menu.ts`；桌面 runtime 没有的“和我聊天”同样只在手机层补（`phone-menu.ts:222-224`）。反例：v0.10.0 把 110 px 弹出菜单换成底部面板时只删了入口没补入口，工具栏那批功能在手机上集体失联。
 
 ## 5. 面板容器与各面板
 
@@ -304,7 +304,7 @@ v0.10.0 把手机入口从浮动图标工具栏换成底部菜单后，`main.ts:
 - **钓鱼 SWF 内部控件**：舞台 411×320、缩放 0.963，宿主侧只有买苗弹窗已重排；抛竿/收杆/卖鱼的按钮在 Ruffle 内部，CSS 不可量，尚未真机验证。另有一个 50×50 的冷却期隐形块位于 (0,125)。
 - **openFrame 且没有自带关闭控件的面板**：`openFrame` 的返回键/遮罩已统一走 `dismiss()`（`box.ts:256-266`），有 `.sclose`/`.windowViewBut` 时会点控件；钓鱼（`fishing.ts:17,30,187-199` 的 `open` 与 `window.close_game`）和密室（`mstx.ts:10,63-69` 的 `closeFrame`）没有这类 DOM 控件，仍走 `stop()`，清理不会执行，二次打开可能静默失效。给它们加关闭控件，或把清理挂到 `stop`。
 - **旧壳返回键**：Android 返回键只在包含 `setBackHandler` 的新壳上生效；旧 APK + 新页面时 `window.__qqpetSetBackHandler` 是 no-op，`setFocusable` 也不会被调用，面板仍可点遮罩、✕ 或下滑关闭，但返回键退回原行为（`src/android/bridge.ts:61-63,98-101`；`back.ts`）。
-- **宠物横向安全区**：宠物横向未按 `--safe-*` 的左右值钳制；本次只实测了 `--safe-top`（24.03），横屏/挖孔设备的左右与底部安全区未验证（`main.ts:92-93`）。
+- **宠物横向安全区**：宠物横向未按 `--safe-*` 的左右值钳制；本次只实测了 `--safe-top`（24.03），横屏/挖孔设备的左右与底部安全区未验证（`main.ts:97-98`）。
 - **平板/iOS**：平板继续使用 480 CSS px 设计空间，手机样式不会命中；iOS 手机 `phoneLayout:true` 且页面为 1:1 时沿用既有手机 UI（不是新适配，未真机回归），Harmony `phoneLayout:false` 永不进入手机 UI。三者都需要真机复核。
 - **键盘避让**：依赖 `visualViewport` 真正收缩；宿主若不回报，sheet 只能按布局视口贴合，无法保证输入框始终可见（`sheet.ts:136-147`）。
 - **firstrun 不属 Android**：Android 构建输入只有 `index`/`game`/`swf`（`vite.android.config.ts:19`），firstrun 只在 Electron 输入端；Android 真正的首屏是 §5.4 的领养 sheet。

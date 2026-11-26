@@ -14,6 +14,7 @@ import { care, tickCustody } from './custody'
 import { careTick, logCare, restock } from './sweetcare'
 import { IDLE, rephrase } from './ai'
 import { dateTalk, festival, greeting, loadCalendar } from './calendar'
+import { pickWithoutRecent } from './speech-throttle'
 import { listGoods, tickTimed } from './goods'
 import { doctor, useItem, useItemQuietly } from './items'
 import { deliverMails, readMails } from './mail'
@@ -271,14 +272,35 @@ function idle(): void {
   } else if (Math.random() < 0.8) {
     return machine.add({ a: 'play' })
   }
+  // 免打扰不是"小声说"：必须在询问日期/节日候选之前退出，否则免打扰期间会白白烧掉当天的限频配额
+  if (save.settings.quiet) {
+    // 和 petStaged() 一样重排下一次，免打扰关掉后 20-60s 内自然恢复 idle 链
+    scheduleIdle()
+    return
+  }
   const date = Math.random() < 0.3 ? dateTalk() : null
-  speak(date ? { s: date, ai: IDLE } : { c: 'smallTalk', ai: IDLE }, 'speak', { ok: cheer })
+  speak(date ? { s: date } : { c: 'smallTalk', ai: IDLE }, 'speak', { ok: cheer, chatter: true })
 }
+
+/** Recently spoken lines per talk category, so the pet does not repeat itself back to back. */
+const recentByCategory = new Map<string, string[]>()
 
 function line(c: string, s?: string): Line | null {
   let lines = TALK[c] ?? []
   if (s && !Array.isArray(lines)) lines = lines[s] ?? []
-  return Array.isArray(lines) && lines.length ? lines[rand(0, lines.length - 1)] : null
+  if (!Array.isArray(lines) || lines.length === 0) return null
+  const category = s ? `${c}.${s}` : c
+  let recent = recentByCategory.get(category)
+  if (!recent) {
+    recent = []
+    recentByCategory.set(category, recent)
+  }
+  const picked = pickWithoutRecent(lines, recent, (item) => item.tolk, (pool) => pool[rand(0, pool.length - 1)])
+  if (!picked) return null
+  recent.push(picked.tolk)
+  const keep = Math.min(16, Math.max(1, Math.floor(lines.length / 2)))
+  if (recent.length > keep) recent.splice(0, recent.length - keep)
+  return picked
 }
 
 interface Say {
@@ -300,7 +322,7 @@ interface Say {
 /** How long a pinned bubble (`wait`) stays up. */
 const WAIT_MS = 180_000
 
-export function speak(t: Say, action?: string, hooks: { start?: () => void; end?: () => void; ok?: () => void; wait?: boolean } = {}): void {
+export function speak(t: Say, action?: string, hooks: { start?: () => void; end?: () => void; ok?: () => void; wait?: boolean; chatter?: boolean } = {}): void {
   let text = t.s ?? ''
   let button = t.b ?? '好的'
   if (t.c) {
@@ -312,7 +334,7 @@ export function speak(t: Say, action?: string, hooks: { start?: () => void; end?
   const onOk = hooks.ok ? [hooks.ok] : []
   const show = (): void => {
     // 免打扰只挡闲聊；带确认回调的气泡（如升学考试「我要考试」）是唯一入口，必须显示 (#106)
-    if (!save.settings.quiet || hooks.ok) {
+    if (!save.settings.quiet || (hooks.ok && !hooks.chatter)) {
       // 「台词润色」关 = 原版台词原样念；开 = 等 AI 生成/润色完再开口（动作已先播，只有气泡等）
       const polish = save.settings.polish && t.ai !== false
       const blurt = (s: string): void => {
@@ -691,7 +713,8 @@ async function daily(): Promise<void> {
   dailyDay = dayStart()
   const today = await loadCalendar()
   rollDaily(today)
-  const f = festival()
+  // 免打扰期间不开口，也不悄悄烧掉当天的节日提醒配额
+  const f = save.settings.quiet ? null : festival()
   if (f) speak({ s: f }, 'speak')
   void weatherTalk(true)
   if (deliverMails(today)) speak({ s: '[host]，邮箱里来了新邮件，快去看看吧~', b: '这就去' }, 'speak', { ok: openEmail })
@@ -719,7 +742,7 @@ export function startProjectionPet(first = false): void {
   }
   if (info.health < 5) setTray('ill')
   const action = first || info.growth === 0 ? 'first' : 'enter'
-  const greetingLine = action === 'enter' && Math.random() < 0.5 ? greeting() : null
+  const greetingLine = action === 'enter' && !save.settings.quiet && Math.random() < 0.5 ? greeting() : null
   machine.play({
     a: action,
     s: () => {
@@ -758,7 +781,7 @@ export function startPet(): void {
     if (info.health < 5) setTray('ill')
     const a = info.growth === 0 ? 'first' : 'enter'
     // Half the launches greet by the time of day instead of the original enter lines.
-    const g = a === 'enter' && Math.random() < 0.5 ? greeting() : null
+    const g = a === 'enter' && !save.settings.quiet && Math.random() < 0.5 ? greeting() : null
     machine.play({ a, s: () => speak(g ? { s: g.tolk, b: g.submitText } : { c: a }) })
     if (info.growth === 0) addInfo('growth', 1)
     void daily()
