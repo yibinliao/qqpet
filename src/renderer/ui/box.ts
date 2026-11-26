@@ -6,7 +6,7 @@ import { phoneUI } from './mobile/sizing'
 import { windowDirectionAvailable } from './viewport'
 
 const SKINS = {
-  normal: { head: ['normal/beijing1.bmp', 'normal/beijing2.bmp', 'normal/beijing3.bmp'], foot: ['normal/beijing6.bmp', 'normal/beijing7.bmp', 'normal/beijing8.bmp'] },
+  normal: { head: ['normal/beijing1.png', 'normal/beijing2.bmp', 'normal/beijing3.png'], foot: ['normal/beijing6.png', 'normal/beijing7.bmp', 'normal/beijing8.png'] },
   vip: { head: ['vip/Q_01.png', 'vip/Q_02.png', 'vip/Q_03.png'], foot: ['vip/Q_07.png', 'vip/Q_08.png', 'vip/Q_09.png'] },
 }
 
