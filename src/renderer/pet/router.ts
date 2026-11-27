@@ -71,6 +71,12 @@ export interface ActionData {
   /** Numbered idle plays: Egg/Kid `play/P1..n`, Adult `peaceful/play/P1..n`. */
   play: { egg: number; kid: number; peaceful: number }
   /**
+   * The adult "lifted by the scruff" clip, relative to `pet/Action/` (it lives outside the per-sex,
+   * per-stage directories). GG keeps the upstream clip; MM uses a derived copy recoloured to the
+   * female scarf because the shared artwork is painted in GG's palette (see scripts/derive-mm-drag.mjs).
+   */
+  lift: string
+  /**
    * Alternatives picked at random for an action key (`walk_left`, `walk_right`, `drag`, `dirty`, `poor`,
    * `hideleft`, `hideright`, and `look_left` / `look_right` after a walk).
    */
@@ -106,6 +112,7 @@ export const ACTIONS: Record<Sex, ActionData> = {
   GG: {
     // Imported Egg P30..47 and Kid P112..127 draw adult GG despite their directories.
     play: { egg: 29, kid: 111, peaceful: 127 },
+    lift: 'drag',
     variants: {
       Egg: {
         // motion/drag*101213 and motion/hide_*130906 under Egg/Kid draw the adult (hide_right130906 is the Adult
@@ -132,7 +139,14 @@ export const ACTIONS: Record<Sex, ActionData> = {
     },
   },
   // MM only has the adult lying pose.
-  MM: { play: { egg: 29, kid: 111, peaceful: 100 }, variants: {}, rest: { Adult: { lying: 'prostrate/Stand' } } },
+  MM: {
+    play: { egg: 29, kid: 111, peaceful: 100 },
+    // Derived from the shared GG clip with the scarf recoloured (scripts/derive-mm-drag.mjs); the
+    // upstream clip has no female palette.
+    lift: 'derived/MM-drag',
+    variants: {},
+    rest: { Adult: { lying: 'prostrate/Stand' } },
+  },
 }
 
 const KID = { exit: { end: 3 }, eat: { end: 1 }, clean: { notNum: true }, sick: { notNum: true }, cure: { notNum: true } }
@@ -189,6 +203,11 @@ export function extraPlay(sex: Sex, stage: Stage, numbered: number, roll: number
   const list = ACTIONS[sex].extraPlay?.[stage] ?? []
   const i = Math.trunc(roll * (numbered + list.length)) - numbered
   return i >= 0 ? list[i] : null
+}
+
+/** The adult scruff ("lifted") clip for this sex's body; both sexes keep the animation, in their own palette. */
+export function dragUrl(sex: Sex): string {
+  return `pet/Action/${ACTIONS[sex].lift}.swf`
 }
 
 /** Walk cycle for a direction; GG has extra gait variants. */
