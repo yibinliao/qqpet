@@ -2,6 +2,7 @@ import { createPetInput, type PetPointerInput } from './pet/input'
 import { clipAsk, IDLE, note } from './pet/ai'
 import { resumeTask } from './pet/jobs'
 import { machine, speak, startPet, startProjectionPet } from './pet/pet'
+import { dragUrl } from './pet/router'
 import { shouldRemarkClipboard, takeWelcomeBack } from './pet/speech-throttle'
 import { applyEdge, info, onInfoChange, onStoreSyncStatus, petSize, petStaged, save, setInfo, stage, update } from './pet/store'
 import { RuntimeReadinessBanner } from './pet/readiness'
@@ -443,7 +444,8 @@ const petInput = createPetInput({
     if (stage() === 'Adult') {
       // Hold the upper-right rim of the head, so the finger lifts it from the side.
       // Keep following the original grab until the double-buffered SWF is on screen.
-      machine.play({ a: 'drag', opt: { url: 'pet/Action/drag.swf', opt: {} },
+      // The clip is per sex: the upstream drag.swf is painted in GG's palette, MM gets its derived recolour.
+      machine.play({ a: 'drag', opt: { url: dragUrl(info.sex), opt: {} },
         s: () => align({ dx: s * 0.58, dy: s * 0.30, duration: 120 }) })
       return null
     }

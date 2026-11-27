@@ -3,9 +3,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { route } from '../../src/renderer/pet/router.ts'
+import { dragUrl, route } from '../../src/renderer/pet/router.ts'
 import { createPetInput } from '../../src/renderer/pet/input.ts'
+import { deriveMmDrag, OUTPUT as MM_DRAG_OUTPUT, PALETTE, solidFills } from '../../scripts/derive-mm-drag.mjs'
 import { resizePetPosition } from '../../src/shared/layout.ts'
+
+const resources = (url) => new URL(`../../resources/${url}`, import.meta.url)
 
 test('drag fallback keeps the stage, sex and mood', () => {
   for (const sex of ['GG', 'MM']) {
@@ -18,6 +21,43 @@ test('drag fallback keeps the stage, sex and mood', () => {
       }
     }
   }
+})
+
+// Adult scruff ("lifted") artwork is picked by sex: GG keeps the upstream clip, whose palette is GG's red
+// scarf; MM gets a derived copy recoloured to the female scarf (the shared clip has no female palette).
+test('adult lift clip is per sex and every clip exists', () => {
+  assert.equal(dragUrl('GG'), 'pet/Action/drag.swf')
+  assert.equal(dragUrl('MM'), 'pet/Action/derived/MM-drag.swf')
+  for (const sex of ['GG', 'MM']) assert.ok(existsSync(resources(dragUrl(sex))), dragUrl(sex))
+})
+
+// The shared clip paints the scarf with two slots: the head/side band (shade `#C00B01`) and the
+// neck/chest segment (main `#FF3C2D`). A female lift clip must recolour both, while the mouth
+// (`#370000`) and the tongue highlight (`#FF0000`) keep their fills. The drift guard regenerates from
+// the source and must reproduce the committed derived file byte for byte.
+test('the derived MM lift clip recolours both scarf slots and leaves the mouth and tongue alone', () => {
+  const source = readFileSync(new URL('../../resources/pet/Action/drag.swf', import.meta.url))
+  const derived = readFileSync(resources(MM_DRAG_OUTPUT))
+  const colours = (swf) => solidFills(swf).map((fill) => [...fill.colour, fill.alpha].join(','))
+  const count = (list, colour) => list.filter((value) => value === colour).length
+  const sourceColours = colours(source)
+  const derivedColours = colours(derived)
+  for (const scarf of ['192,11,1,255', '255,60,45,255']) {
+    assert.ok(sourceColours.includes(scarf), `the shared clip should still paint the GG scarf colour ${scarf}`)
+    assert.equal(count(derivedColours, scarf), 0, `the MM clip must not keep the GG scarf colour ${scarf}`)
+  }
+  for (const female of ['192,43,236,255', '240,151,249,255']) {
+    assert.ok(derivedColours.includes(female), `the MM clip is missing the female scarf colour ${female}`)
+  }
+  for (const face of ['255,0,0,255', '55,0,0,255']) {
+    assert.equal(
+      count(derivedColours, face),
+      count(sourceColours, face),
+      `mouth/tongue colour ${face} must keep its fill count`,
+    )
+  }
+  for (const { to } of PALETTE) assert.ok(derivedColours.includes([...to, 255].join(',')), `missing ${to}`)
+  assert.deepEqual(deriveMmDrag(source).buffer, derived)
 })
 
 // Execute the renderer entry with inert app services and real EventTargets, so
@@ -54,7 +94,7 @@ export function renderer(size, crop = { x: 0, y: 0 }, native = null, stage = 'Eg
   pet.setPointerCapture = id => captured.add(id)
   pet.hasPointerCapture = id => captured.has(id)
   pet.releasePointerCapture = id => captured.delete(id)
-  const info = { lastX: initial.x ?? 500, lastY: initial.y ?? 300 }
+  const info = { sex: initial.sex ?? 'GG', lastX: initial.x ?? 500, lastY: initial.y ?? 300 }
   const menu = initial.menu === true ? { className: 'ui-menu' } : null
   // The phone menu layer: [data-hit], full page, and input-disabled while its opening animation must not take the tap.
   const sheet = initial.sheet === true ? {
@@ -118,6 +158,7 @@ export function renderer(size, crop = { x: 0, y: 0 }, native = null, stage = 'Eg
     onInfoChange: listener => listeners.push(listener),
     petSize: () => size * (native ? area.width / 1920 : 1),
     stage: () => stage,
+    dragUrl,
     viewportSize: () => area,
     setDesktopSize: value => { area = value },
     pageZoom: () => area.zoom ?? null,
@@ -244,10 +285,10 @@ export function renderer(size, crop = { x: 0, y: 0 }, native = null, stage = 'Eg
   }
 }
 
-for (const stage of ['Egg', 'Kid']) test(`${stage} drag keeps the original grab point at different sizes and offsets`, () => {
+for (const sex of ['GG', 'MM']) for (const stage of ['Egg', 'Kid']) test(`${sex} ${stage} drag keeps the original grab point at different sizes and offsets`, () => {
   for (const size of [96, 144, 164]) {
     for (const [offsetX, offsetY] of [[0.1, 0.2], [0.5, 0.5], [0.9, 0.85]]) {
-      const { info, poses, pointer } = renderer(size, { x: 0, y: 0 }, null, stage)
+      const { info, poses, pointer } = renderer(size, { x: 0, y: 0 }, null, stage, { sex })
       const x = 500 + size * offsetX
       const y = 300 + size * offsetY
       pointer('pointerdown', x, y)
@@ -297,14 +338,14 @@ test('drag movies see the lift threshold and release without moving the host a s
   assert.equal(app.readInt('drag'), 0)
 })
 
-test('adult drag uses the upstream scruff animation and anchors the held head under the cursor', () => {
+for (const [sex, url] of [['GG', 'pet/Action/drag.swf'], ['MM', 'pet/Action/derived/MM-drag.swf']]) test(`adult ${sex} drag uses the ${sex} scruff animation and anchors the held head under the cursor`, () => {
   for (const size of [96, 144, 164]) {
-    const { info, poses, pointer, startPose, advance } = renderer(size, { x: 320, y: 100 }, null, 'Adult')
+    const { info, poses, pointer, startPose, advance } = renderer(size, { x: 320, y: 100 }, null, 'Adult', { sex })
     pointer('pointerdown', 550, 340)
     pointer('pointermove', 555, 340)
     assert.equal(poses.length, 0)
     pointer('pointermove', 580, 365)
-    assert.equal(poses[0].opt.url, 'pet/Action/drag.swf')
+    assert.equal(poses[0].opt.url, url)
     assert.equal(info.lastX, 530, 'the standing pose must not jump while the SWF loads')
     assert.equal(info.lastY, 325)
     startPose()
