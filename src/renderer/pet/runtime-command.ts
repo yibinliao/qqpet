@@ -32,9 +32,16 @@ export function commandErrorText(error: CommandError): string {
   return ERROR_TEXT[error.code] ?? error.message ?? '操作失败'
 }
 
-function emitCommandError(error: CommandError): void {
+function emitCommandError(
+  error: CommandError,
+  errorText?: (error: CommandError) => string | undefined,
+): void {
+  const override = errorText?.(error)
   window.dispatchEvent(new CustomEvent('qqpet-command-error', {
-    detail: { code: error.code, message: commandErrorText(error) },
+    detail: {
+      code: error.code,
+      message: override !== undefined && override !== '' ? override : commandErrorText(error),
+    },
   }))
 }
 
@@ -48,13 +55,15 @@ export function commandSucceeded(result: CommandResult | null): boolean {
  */
 export async function dispatchRuntimeCommand<K extends CommandKey>(
   command: Extract<PetCommand, { type: K }>,
-  options: { opId?: string } = {},
+  options: { opId?: string; errorText?: (error: CommandError) => string | undefined } = {},
 ): Promise<CommandResult<K> | null> {
   if (runtimeCommandMode() === false) return null
   try {
-    const result = await window.qqpet.command(command, options)
-    if (result.status === 'rejected') emitCommandError(result.error)
-    else if (result.status === 'duplicate' && result.error !== undefined) emitCommandError(result.error)
+    // errorText is a renderer-only presentation callback; the preload contract
+    // accepts only `{ opId }` and rejects unknown option fields.
+    const result = await window.qqpet.command(command, options.opId === undefined ? {} : { opId: options.opId })
+    if (result.status === 'rejected') emitCommandError(result.error, options.errorText)
+    else if (result.status === 'duplicate' && result.error !== undefined) emitCommandError(result.error, options.errorText)
     return result
   } catch (error) {
     window.dispatchEvent(new CustomEvent('qqpet-command-error', {

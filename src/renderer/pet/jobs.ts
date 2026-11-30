@@ -10,6 +10,7 @@ import { allGoods, attrs, goodOf, type Good } from './data/goods'
 import PROVINCES from './data/travel.json'
 import { addGood } from './goods'
 import { apply } from './items'
+import { unmetWorkReasons } from './job-requirements'
 import { loot } from './loot'
 import { mailPhoto } from './mail'
 import { speak } from './pet'
@@ -79,7 +80,7 @@ export function describeWork(g: Good): string[] {
   const lines = [
     g.desc,
     g.yb && `元宝：${g.yb}`,
-    g.needLevel ? `需要大于${g.needLevel}级~` : '无等级要求~',
+    g.needLevel ? `需要达到${g.needLevel}级~` : '无等级要求~',
     edu && `学历要求：${edu}`,
     req && `属性要求：${req}`,
     `工作时长：${g.useTime}分钟`,
@@ -94,10 +95,23 @@ export const qualifies = (g: Good): boolean =>
   !Object.entries(g.useArtt ?? {}).some(([k, v]) => v > info[k as 'charm']) &&
   !Object.entries(g.education ?? {}).some(([k, v]) => v > save.studyInfo[k as Subject])
 
+/** Why the pet cannot start this job, or undefined when it meets every requirement. */
+function workRequirementText(g: Good): string | undefined {
+  const reasons = unmetWorkReasons(
+    g,
+    { level: save.petComputedlInfo.level, charm: info.charm, intel: info.intel, strong: info.strong },
+    save.studyInfo,
+    diploma,
+  )
+  return reasons.length > 0 ? `无法开始工作：${reasons.join('；')}` : undefined
+}
+
 /** Returns whether the pet went to work. */
 export function work(g: Good): boolean {
   if (runtimeProjectionMode) {
-    void dispatchRuntimeCommand(uiCommands.startWork(g.id)).then((result) => {
+    void dispatchRuntimeCommand(uiCommands.startWork(g.id), {
+      errorText: (error) => (error.code === 'not_available' ? workRequirementText(g) : undefined),
+    }).then((result) => {
       if (commandSucceeded(result)) speak({ s: '[host]，我开始工作了哦~', now: true }, 'speak')
     })
     return true

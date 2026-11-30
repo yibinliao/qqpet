@@ -143,6 +143,74 @@ test('runtime command dispatch keeps legacy path closed and surfaces duplicate/e
   assert.equal(events.at(-1).detail.code, 'internal')
 })
 
+test('dispatchRuntimeCommand applies a per-command error text override and keeps the default text', async (t) => {
+  const calls = []
+  const events = []
+  const previousWindow = globalThis.window
+  const previousCustomEvent = globalThis.CustomEvent
+  globalThis.CustomEvent = class {
+    constructor(type, init = {}) {
+      this.type = type
+      this.detail = init.detail
+    }
+  }
+  t.after(() => {
+    globalThis.window = previousWindow
+    globalThis.CustomEvent = previousCustomEvent
+  })
+
+  let result = fullResult({
+    status: 'rejected',
+    error: { code: 'not_available', message: 'server says no', refreshProjection: false },
+  })
+  globalThis.window = {
+    __qqpetRuntimeV2: true,
+    qqpet: {
+      async command(...args) {
+        calls.push(args)
+        return result
+      },
+    },
+    dispatchEvent(event) { events.push(event) },
+  }
+
+  await dispatchRuntimeCommand(uiCommands.cheer())
+  assert.equal(events.length, 1)
+  assert.deepEqual(events.at(-1).detail, { code: 'not_available', message: '当前无法进行这个操作' })
+  assert.deepEqual(calls.at(-1)[1], {}, 'default dispatch still passes empty options')
+
+  const override = () => '无法开始工作：等级不足（当前11级，需要12级）；魅力不足（当前839，需要1500）'
+  await dispatchRuntimeCommand(uiCommands.cheer(), { opId: 'op-override', errorText: override })
+  assert.deepEqual(events.at(-1).detail, { code: 'not_available', message: override() })
+  assert.deepEqual(calls.at(-1)[1], { opId: 'op-override' }, 'errorText is a renderer callback, not an IPC option')
+
+  await dispatchRuntimeCommand(uiCommands.cheer(), { errorText: () => undefined })
+  assert.equal(events.at(-1).detail.message, '当前无法进行这个操作', 'undefined falls back to the generic text')
+
+  await dispatchRuntimeCommand(uiCommands.cheer(), { errorText: () => '' })
+  assert.equal(events.at(-1).detail.message, '当前无法进行这个操作', 'empty string falls back to the generic text')
+
+  result = fullResult({
+    status: 'duplicate',
+    original: 'rejected',
+    error: { code: 'not_available', message: 'server says no', refreshProjection: false },
+  })
+  await dispatchRuntimeCommand(uiCommands.cheer(), { errorText: override })
+  assert.equal(events.at(-1).detail.message, override(), 'duplicate+error uses the override too')
+
+  let overrideCalls = 0
+  result = fullResult({ status: 'applied' })
+  const eventCount = events.length
+  await dispatchRuntimeCommand(uiCommands.cheer(), {
+    errorText: () => {
+      overrideCalls++
+      return 'unused'
+    },
+  })
+  assert.equal(overrideCalls, 0)
+  assert.equal(events.length, eventCount, 'applied results emit no error event')
+})
+
 test('command result presentation helpers never derive canonical state and preserve goods payloads', () => {
   const food = allGoods('food')[0]
   const result = fullResult({ result: { goods: [{ id: food.id, type: 'food', num: 3 }] } })
@@ -441,6 +509,102 @@ test('Group C work/study/travel dispatch semantic commands and leave the legacy 
   legacy.work({ id: 'w1', name: 'work', type: 'work', num: 1, url: 'x', needLevel: 0, useTime: 10, yb: 5 })
   assert.deepEqual(legacyCalls.dispatch, [])
   assert.equal(legacyCalls.startTask.length, 1, 'legacy work still starts the local task')
+})
+
+test('Group C runtime work explains unmet job requirements on not_available', async () => {
+  const calls = { dispatch: [], reasons: [], speaks: [] }
+  const studyInfo = { chinese: 0, mathematics: 0, politics: 0, music: 31, art: 0, manner: 0, pe: 0, labouring: 0, wushu: 0 }
+  let realRequirements
+  const scope = {
+    runtimeProjectionMode: true,
+    save: { studyInfo, petComputedlInfo: { level: 11 }, gameSaveDatas: {}, settings: { paused: false } },
+    info: { health: 5, mood: 1000, intel: 1030, charm: 839, strong: 377 },
+    PROVINCES: [],
+    uiCommands: {
+      startWork: (jobId) => ({ type: 'job.startWork', payload: { jobId } }),
+    },
+    dispatchRuntimeCommand: (command, options) => {
+      calls.dispatch.push({ command, options })
+      return Promise.resolve(null)
+    },
+    commandSucceeded: (result) => result !== null && result.status === 'applied',
+    speak: (...args) => calls.speaks.push(args),
+    startTask: (...args) => calls.startTask.push(args),
+    lessons: () => 0,
+    examPrompt: () => {},
+    goodOf: (_type, id) => ({ object: id.endsWith('-music') ? '音乐' : '语文' }),
+    attrs: () => '',
+    // jobs.ts imports the pure helper; the VM strips imports, so this wrapper
+    // delegates to the real module source lazily. It is only reached once the
+    // production wiring passes errorText, which keeps the phase-1 red focused.
+    unmetWorkReasons: (job, pet, currentStudyInfo, diplomaOf) => {
+      calls.reasons.push({ job, pet, currentStudyInfo, diplomaOf })
+      realRequirements ??= loadConvertedModule('../../src/renderer/pet/job-requirements.ts', {}, 'unmetWorkReasons').unmetWorkReasons
+      return realRequirements(job, pet, currentStudyInfo, diplomaOf)
+    },
+  }
+  const jobs = loadConvertedModule('../../src/renderer/pet/jobs.ts', scope, 'work')
+  const singer = {
+    id: 'gs', name: '歌手', type: 'work', num: 1, url: 'gs.png', desc: '夜空中最亮的星',
+    needLevel: 12, useArtt: { intel: 1000, strong: 1000, charm: 1500 }, education: { music: 31 },
+    useTime: 30, yb: 190,
+  }
+
+  assert.equal(jobs.work(singer), true)
+  assert.equal(calls.dispatch.length, 1)
+  assert.deepEqual(calls.dispatch[0].command, { type: 'job.startWork', payload: { jobId: 'gs' } })
+  const options = calls.dispatch[0].options
+  assert.notEqual(options, undefined, 'runtime work must pass errorText to dispatchRuntimeCommand')
+  assert.equal(typeof options?.errorText, 'function')
+
+  const detail = options.errorText({
+    code: 'not_available',
+    message: 'pet stat requirement is not met',
+    refreshProjection: false,
+  })
+  assert.equal(
+    detail,
+    '无法开始工作：等级不足（当前11级，需要12级）；魅力不足（当前839，需要1500）；武力不足（当前377，需要1000）',
+  )
+  assert.equal(detail.includes('学历'), false, 'music=31 satisfies the 中学音乐 requirement')
+
+  assert.equal(calls.reasons.length, 1)
+  const [requirements] = calls.reasons
+  assert.equal(requirements.job.needLevel, 12)
+  assert.deepEqual(requirements.job.useArtt, singer.useArtt)
+  assert.deepEqual(requirements.job.education, singer.education)
+  assert.equal(requirements.pet.level, 11)
+  assert.equal(requirements.pet.charm, 839)
+  assert.equal(requirements.pet.intel, 1030)
+  assert.equal(requirements.pet.strong, 377)
+  assert.equal(requirements.currentStudyInfo.music, 31)
+  assert.equal(requirements.diplomaOf('music', 30), '小学音乐')
+  assert.equal(requirements.diplomaOf('music', 31), '中学音乐')
+
+  assert.equal(
+    options.errorText({ code: 'busy', message: 'the pet is already busy', refreshProjection: false }),
+    undefined,
+    'only not_available is explained',
+  )
+  assert.equal(calls.reasons.length, 1, 'other errors must not re-evaluate the requirements')
+})
+
+test('describeWork states the level requirement as inclusive', () => {
+  const jobs = loadConvertedModule('../../src/renderer/pet/jobs.ts', {
+    runtimeProjectionMode: false,
+    save: { studyInfo: { music: 0 }, petComputedlInfo: { level: 1 } },
+    info: { charm: 0, intel: 0, strong: 0 },
+    PROVINCES: [],
+    diploma: (_subject, value) => (value === 0 ? '' : '中学音乐'),
+    goodOf: () => ({ object: '音乐' }),
+    attrs: () => '',
+  }, 'describeWork')
+  const lines = jobs.describeWork({
+    id: 'gs', name: '歌手', type: 'work', num: 1, url: 'gs.png', desc: '夜空中最亮的星',
+    needLevel: 12, useTime: 30,
+  })
+  assert.ok(lines.includes('需要达到12级~'), 'the check is >=, so the text must say 达到')
+  assert.equal(lines.some((line) => line.includes('需要大于')), false)
 })
 
 test('Group C task.claim dispatches in runtime mode and only returns projected reward goods', async () => {
