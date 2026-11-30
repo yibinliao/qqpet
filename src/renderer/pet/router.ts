@@ -77,6 +77,11 @@ export interface ActionData {
    */
   lift: string
   /**
+   * Adult KFC Crazy Thursday ("疯狂星期四") exclusive clip, relative to `pet/Action/`
+   * (generated deterministically by scripts/generate-crazy-thursday.mjs).
+   */
+  crazyThursday: string
+  /**
    * Alternatives picked at random for an action key (`walk_left`, `walk_right`, `drag`, `dirty`, `poor`,
    * `hideleft`, `hideright`, and `look_left` / `look_right` after a walk).
    */
@@ -113,6 +118,7 @@ export const ACTIONS: Record<Sex, ActionData> = {
     // Imported Egg P30..47 and Kid P112..127 draw adult GG despite their directories.
     play: { egg: 29, kid: 111, peaceful: 127 },
     lift: 'drag',
+    crazyThursday: 'derived/GG-crazy-thursday',
     variants: {
       Egg: {
         // motion/drag*101213 and motion/hide_*130906 under Egg/Kid draw the adult (hide_right130906 is the Adult
@@ -144,6 +150,7 @@ export const ACTIONS: Record<Sex, ActionData> = {
     // Derived from the shared GG clip with the scarf recoloured (scripts/derive-mm-drag.mjs); the
     // upstream clip has no female palette.
     lift: 'derived/MM-drag',
+    crazyThursday: 'derived/MM-crazy-thursday',
     variants: {},
     rest: { Adult: { lying: 'prostrate/Stand' } },
   },
@@ -175,6 +182,11 @@ const ADULT_MOODS: Record<Sex, Record<Mood, Table>> = { GG: adultMoods('GG'), MM
 const BY_MOOD = ['normal', 'drag', 'play', 'speak', 'appear', 'hide']
 
 export function route(sex: Sex, stage: Stage, action: string, mood: Mood): Target {
+  if (action === 'crazyThursday') {
+    // Only Adult has dedicated KFC Crazy Thursday artwork; Egg/Kid fall back to stage-native speak (#43).
+    if (stage === 'Adult') return { url: crazyThursdayUrl(sex), opt: {} }
+    return route(sex, stage, 'speak', mood)
+  }
   let dir = `pet/Action/${sex}/${stage}/`
   let routes: Table = TABLES[sex][stage]
   if (stage === 'Adult' && BY_MOOD.includes(action)) {
@@ -208,6 +220,11 @@ export function extraPlay(sex: Sex, stage: Stage, numbered: number, roll: number
 /** The adult scruff ("lifted") clip for this sex's body; both sexes keep the animation, in their own palette. */
 export function dragUrl(sex: Sex): string {
   return `pet/Action/${ACTIONS[sex].lift}.swf`
+}
+
+/** The adult KFC Crazy Thursday exclusive clip for this sex's body. */
+export function crazyThursdayUrl(sex: Sex): string {
+  return `pet/Action/${ACTIONS[sex].crazyThursday}.swf`
 }
 
 /** Walk cycle for a direction; GG has extra gait variants. */

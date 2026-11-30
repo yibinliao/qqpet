@@ -279,7 +279,13 @@ function idle(): void {
     return
   }
   const date = Math.random() < 0.3 ? dateTalk() : null
-  speak(date ? { s: date } : { c: 'smallTalk', ai: IDLE }, 'speak', { ok: cheer, chatter: true })
+  const talkAction = date && isCrazyThursdayLine(date) ? 'crazyThursday' : 'speak'
+  speak(date ? { s: date } : { c: 'smallTalk', ai: IDLE }, talkAction, { ok: cheer, chatter: true })
+}
+
+/** Matches KFC Crazy Thursday festival/date lines so they trigger the dedicated action. */
+function isCrazyThursdayLine(text: string): boolean {
+  return /疯狂星期四|肯德基|V我50/i.test(text)
 }
 
 /** Recently spoken lines per talk category, so the pet does not repeat itself back to back. */
@@ -349,11 +355,20 @@ export function speak(t: Say, action?: string, hooks: { start?: () => void; end?
     hooks.start?.()
   }
   if (!action || (!info.health && action !== 'bury')) return show()
-  // Peek is a sliver SWF; speak/play would draw the full body and walk it off the edge.
-  if ((action === 'speak' || action === 'play') && (machine.pose.a === 'hideleft' || machine.pose.a === 'hideright')) return show()
+  // Peek is a sliver SWF; speak/play/crazyThursday would draw the full body and walk it off the edge.
+  if ((action === 'speak' || action === 'play' || action === 'crazyThursday') && (machine.pose.a === 'hideleft' || machine.pose.a === 'hideright')) return show()
   const pose: Pose = { a: action, s: show, e: hooks.end }
   if (t.now) machine.play(pose)
   else machine.add(pose)
+}
+
+/** Triggers the KFC Crazy Thursday exclusive pose from idle/walk; auto-returns to idle (normal) on finish. */
+export function crazyThursday(): boolean {
+  if (busy() || playingDesk() || info.health < 5 || resting() || peeking()) return false
+  if (machine.pose.a !== 'normal' && machine.pose.a !== 'walk') return false
+  stopWalk()
+  machine.play({ a: 'crazyThursday' })
+  return true
 }
 
 let reviving = false
@@ -715,7 +730,7 @@ async function daily(): Promise<void> {
   rollDaily(today)
   // 免打扰期间不开口，也不悄悄烧掉当天的节日提醒配额
   const f = save.settings.quiet ? null : festival()
-  if (f) speak({ s: f }, 'speak')
+  if (f) speak({ s: f }, isCrazyThursdayLine(f) ? 'crazyThursday' : 'speak')
   void weatherTalk(true)
   if (deliverMails(today)) speak({ s: '[host]，邮箱里来了新邮件，快去看看吧~', b: '这就去' }, 'speak', { ok: openEmail })
 }

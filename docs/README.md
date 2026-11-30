@@ -41,6 +41,7 @@
 | [服务端部署](guides/server-deployment.md) | `QQPET_SYNC_*` 配置、Docker/systemd、TLS/WSS、secret 挂载、健康检查 |
 | [质量门禁](guides/quality-gates.md) | typecheck、测试、构建、服务端、e2e、验收命令与证据位置 |
 | [Android 叠加窗触控区](guides/android-overlay-touch.md) | 窗口/触控区分离、alpha cap、BLOCK_UNTRUSTED、portal、拖动/白闪/菜单背景坑点与验收方法 |
+| [新增宠物动作最佳实践](guides/pet-action-authoring.md) | 纯矢量 SWF 基线、上游刚体复用、三幕节拍与小尺寸避坑、router/pet 接入陷阱、Ruffle 实机审核包与门禁命令 |
 
 ## 规范（角色约定）
 
